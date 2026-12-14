@@ -180,7 +180,7 @@ places: string[] = [
   }
 
   load() {
-    this.api.getAll(this.country).subscribe(data => this.adresnice = data);
+    this.api.getAll(this.country).subscribe(data => this.adresnice = [...data].reverse());
   }
 
   get filtered() {
