@@ -1,3 +1,554 @@
-<!doctype html><html lang="sr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#14243a"><meta name="apple-mobile-web-app-capable" content="yes"><title>Moji otkupi</title><style>*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#17253b;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}.wrap{max-width:520px;margin:auto;padding:20px 16px 60px}h1{font-size:25px;margin:10px 0 4px}p{color:#64748b;margin:0 0 20px}.card{background:white;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 3px 18px #17253b0c}label{font-weight:650;display:block;margin:10px 0}input,select{width:100%;font:inherit;padding:15px;border:1px solid #cbd5e1;border-radius:12px;background:white}input[type=number]{font-size:25px}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:15px;cursor:pointer}button.primary{background:#2563eb;color:white;width:100%;margin-top:16px}button.secondary{background:#e9eef6;color:#17253b}button.danger{color:#a12135;background:#fce8ec}.choice{display:flex;gap:10px}.choice button{flex:1;background:#edf2f8;border:2px solid transparent}.choice button.active{border-color:#2563eb;background:#e8f0ff;color:#174db6}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.small{color:#64748b;font-size:13px}.number{font-weight:800;font-size:21px;margin-top:4px}.total{background:#172b4d;color:white}.total .small{color:#c4d4ee}.total .number{font-size:31px}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button{flex:1;font-size:14px;padding:12px}.entry{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e8edf4}.entry:last-child{border:0}#msg{min-height:20px;color:#2563eb;font-size:13px}summary{cursor:pointer;font-weight:700}button:disabled{opacity:.45}hr{border:0;border-top:1px solid #e8edf4;margin:18px 0}</style></head><body><main class="wrap"><h1>📦 Moji otkupi</h1><p>Svaki paket se odmah čuva na ovom telefonu.</p><section class="card"><label for="date">Dan obračuna</label><input type="date" id="date"><label for="amount">Otkup unet u kurirsku službu (din)</label><input type="number" inputmode="decimal" id="amount" min="0" step="0.01" placeholder="npr. 4500"><label>Ko plaća poštarinu?</label><div class="choice"><button type="button" id="recipient" class="active">Primalac</button><button type="button" id="sender">Pošiljalac</button></div><button class="primary" id="add">+ Dodaj paket</button><div id="msg" role="status"></div></section><section class="card"><div class="grid"><div><div class="small">Ukupno paketa</div><div class="number" id="count">0</div></div><div><div class="small">Ukupan otkup</div><div class="number" id="gross">0 din</div></div><div><div class="small">Primalac plaća</div><div class="number" id="rec">0 × 500</div></div><div><div class="small">Pošiljalac plaća</div><div class="number" id="send">0 × 500</div></div></div></section><section class="card total"><div class="small">OČEKIVANA ISPLATA</div><div class="number" id="net">0 din</div></section><section class="card"><div class="actions"><button class="secondary" id="undo">↶ Poništi poslednji</button><button class="secondary" id="copy">Kopiraj obračun</button></div><hr><details><summary>Pregled unetih paketa</summary><div id="entries"></div></details></section><section class="card"><h3>Mesečni zbir</h3><label for="month">Izaberi mesec</label><input type="month" id="month"><div id="monthly"></div></section><section class="card"><h3>Rezervna kopija</h3><p class="small">Unosi se čuvaju samo u ovom pregledaču. Sačuvaj rezervnu kopiju povremeno, naročito pre brisanja podataka Safari-ja.</p><div class="actions"><button class="secondary" id="backup">Sačuvaj kopiju</button><button class="secondary" id="restore">Vrati kopiju</button></div><input type="file" id="file" accept="application/json,.json" hidden></section></main><script>
-(()=>{'use strict';const KEY='otkupi-v1';const $=id=>document.getElementById(id);const money=n=>new Intl.NumberFormat('sr-RS',{maximumFractionDigits:2}).format(n)+' din';const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};let db={};try{const x=JSON.parse(localStorage.getItem(KEY)||'{}');if(x&&typeof x==='object'&&!Array.isArray(x))db=x}catch(e){alert('Sačuvani podaci nisu mogli da se pročitaju. Napravi rezervnu kopiju pre novih unosa.')}let payer='primalac';$('date').value=localDate();$('month').value=localDate().slice(0,7);function rows(){return Array.isArray(db[$('date').value])?db[$('date').value]:[]}function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){alert('Čuvanje nije uspelo. Proveri Safari memoriju.');return false}}function calc(arr){const gross=arr.reduce((s,x)=>s+Number(x.amount||0),0),r=arr.filter(x=>x.payer==='primalac').length,s=arr.length-r;return {gross,r,s,net:gross-arr.length*500}}function render(){const arr=rows(),v=calc(arr);$('count').textContent=arr.length;$('gross').textContent=money(v.gross);$('rec').textContent=`${v.r} × 500 = ${money(v.r*500)}`;$('send').textContent=`${v.s} × 500 = ${money(v.s*500)}`;$('net').textContent=money(v.net);$('undo').disabled=!arr.length;$('entries').replaceChildren();arr.slice().reverse().forEach((x,i)=>{const e=document.createElement('div');e.className='entry';const a=document.createElement('span');a.textContent=money(Number(x.amount));const b=document.createElement('span');b.className='small';b.textContent=x.payer==='primalac'?'Primalac':'Pošiljalac';e.append(a,b);$('entries').append(e)});const month=$('month').value;let all=[];Object.keys(db).filter(d=>d.startsWith(month)).forEach(d=>{if(Array.isArray(db[d]))all.push(...db[d])});const m=calc(all);$('monthly').textContent=`${all.length} paketa · Otkup ${money(m.gross)} · Poštarina ${money(all.length*500)} · Isplata ${money(m.net)}`}$('recipient').onclick=()=>{payer='primalac';$('recipient').classList.add('active');$('sender').classList.remove('active')};$('sender').onclick=()=>{payer='posiljalac';$('sender').classList.add('active');$('recipient').classList.remove('active')};$('add').onclick=()=>{const raw=$('amount').value.replace(',','.');const n=Number(raw);if(raw.trim()===''||!Number.isFinite(n)||n<0){$('msg').textContent='Unesi ispravan iznos otkupa.';return}const date=$('date').value;if(!date)return;const old=rows().slice();db[date]=[...old,{amount:n,payer}];if(!save()){db[date]=old;return}$('amount').value='';$('msg').textContent='Paket sačuvan ✓';render();$('amount').focus()};$('undo').onclick=()=>{const old=rows().slice();if(!old.length)return;db[$('date').value]=old.slice(0,-1);if(!save())db[$('date').value]=old;render()};$('date').onchange=render;$('month').onchange=render;$('copy').onclick=async()=>{const a=rows(),v=calc(a),text=`OBRAČUN ${$('date').value}\nPaketa: ${a.length}\nUkupan otkup: ${money(v.gross)}\nPoštarina primalac: ${v.r} × 500 = ${money(v.r*500)}\nPoštarina pošiljalac: ${v.s} × 500 = ${money(v.s*500)}\nOčekivana isplata: ${money(v.net)}`;try{await navigator.clipboard.writeText(text);$('msg').textContent='Obračun kopiran ✓'}catch(e){prompt('Kopiraj tekst:',text)}};$('backup').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='otkupi-rezervna-kopija-'+localDate()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};$('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data||typeof data!=='object'||Array.isArray(data)||!Object.values(data).every(a=>Array.isArray(a)&&a.every(x=>typeof x.amount==='number'&&Number.isFinite(x.amount)&&x.amount>=0&&['primalac','posiljalac'].includes(x.payer))))throw Error();if(!confirm('Zameniti postojeću evidenciju rezervnom kopijom?'))return;const old=db;db=data;if(!save()){db=old;return}render();alert('Rezervna kopija je vraćena.')}catch(err){alert('Fajl nije ispravna rezervna kopija.')}finally{e.target.value=''}};render()})();
-</script></body></html>
+
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14243a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Moji otkupi</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f9;color:#17253b;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+.wrap{max-width:520px;margin:auto;padding:20px 16px 60px}
+h1{font-size:25px;margin:10px 0 4px}
+p{color:#64748b;margin:0 0 20px}
+.card{background:white;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 3px 18px #17253b0c}
+label{font-weight:650;display:block;margin:10px 0}
+input,select{width:100%;font:inherit;padding:15px;border:1px solid #cbd5e1;border-radius:12px;background:white}
+input[type=number]{font-size:25px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:15px;cursor:pointer}
+button.primary{background:#2563eb;color:white;width:100%;margin-top:16px}
+button.secondary{background:#e9eef6;color:#17253b}
+.choice{display:flex;gap:10px}
+.choice button{flex:1;background:#edf2f8;border:2px solid transparent}
+.choice button.active{border-color:#2563eb;background:#e8f0ff;color:#174db6}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.small{color:#64748b;font-size:13px}
+.number{font-weight:800;font-size:21px;margin-top:4px;overflow-wrap:anywhere}
+.total{background:#172b4d;color:white}
+.total .small{color:#c4d4ee}
+.total .number{font-size:31px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.actions button{flex:1;font-size:14px;padding:12px}
+.entry{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #e8edf4}
+.entry:last-child{border:0}
+#msg{min-height:20px;color:#2563eb;font-size:13px;margin-top:8px}
+summary{cursor:pointer;font-weight:700}
+button:disabled{opacity:.45}
+hr{border:0;border-top:1px solid #e8edf4;margin:18px 0}
+.shipping{background:#e8f0ff;border:1px solid #c7d9ff;border-radius:14px;padding:14px;margin:14px 0}
+.shipping label{margin-top:0}
+.shipping input{color:#174db6;font-weight:700}
+.shipping .small{margin-top:8px}
+.monthline{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #e8edf4}
+.monthtotal{font-size:20px;font-weight:800;color:#174db6;padding-top:14px}
+</style>
+</head>
+
+<body>
+<main class="wrap">
+
+<h1>📦 Moji otkupi</h1>
+<p>Svaki paket se odmah čuva na ovom telefonu.</p>
+
+<section class="card">
+
+<label for="date">Dan obračuna</label>
+<input type="date" id="date">
+
+<div class="shipping">
+<label for="postage">🚚 Cena poštarine (din)</label>
+<input type="number" inputmode="decimal" id="postage" min="0" step="0.01" value="500">
+<div class="small">
+Cena se automatski pamti. Možeš je promeniti za svaki paket.
+</div>
+</div>
+
+<label for="amount">Otkup unet u kurirsku službu (din)</label>
+<input type="number" inputmode="decimal" id="amount" min="0" step="0.01" placeholder="npr. 4500">
+
+<label>Ko plaća poštarinu?</label>
+<div class="choice">
+<button type="button" id="recipient" class="active">Primalac</button>
+<button type="button" id="sender">Pošiljalac</button>
+</div>
+
+<button class="primary" id="add">+ Dodaj paket</button>
+<div id="msg" role="status"></div>
+
+</section>
+
+<section class="card">
+<div class="grid">
+
+<div>
+<div class="small">Ukupno paketa</div>
+<div class="number" id="count">0</div>
+</div>
+
+<div>
+<div class="small">Ukupan otkup</div>
+<div class="number" id="gross">0 din</div>
+</div>
+
+<div>
+<div class="small">Primalac plaća</div>
+<div class="number" id="rec">0 din</div>
+</div>
+
+<div>
+<div class="small">Pošiljalac plaća</div>
+<div class="number" id="send">0 din</div>
+</div>
+
+<div>
+<div class="small">Ukupna poštarina</div>
+<div class="number" id="shippingTotal">0 din</div>
+</div>
+
+</div>
+</section>
+
+<section class="card total">
+<div class="small">OČEKIVANA ISPLATA</div>
+<div class="number" id="net">0 din</div>
+</section>
+
+<section class="card">
+<div class="actions">
+<button class="secondary" id="undo">↶ Poništi poslednji</button>
+<button class="secondary" id="copy">Kopiraj obračun</button>
+</div>
+
+<hr>
+
+<details>
+<summary>Pregled unetih paketa</summary>
+<div id="entries"></div>
+</details>
+</section>
+
+<section class="card">
+<h3>Mesečni zbir</h3>
+<label for="month">Izaberi mesec</label>
+<input type="month" id="month">
+<div id="monthly"></div>
+</section>
+
+<section class="card">
+<h3>Rezervna kopija</h3>
+<p class="small">
+Unosi se čuvaju samo u ovom pregledaču.
+Sačuvaj rezervnu kopiju povremeno, naročito pre brisanja podataka Safari-ja.
+</p>
+
+<div class="actions">
+<button class="secondary" id="backup">Sačuvaj kopiju</button>
+<button class="secondary" id="restore">Vrati kopiju</button>
+</div>
+
+<input type="file" id="file" accept="application/json,.json" hidden>
+</section>
+
+</main>
+
+<script>
+(()=>{
+'use strict';
+
+const KEY = 'otkupi-v1';
+const POSTAGE_KEY = 'otkupi-postarina';
+const OLD_POSTAGE = 500;
+
+const $ = id => document.getElementById(id);
+
+const money = n =>
+new Intl.NumberFormat('sr-RS',{
+maximumFractionDigits:2
+}).format(n)+' din';
+
+const localDate = ()=>{
+const d = new Date();
+return [
+d.getFullYear(),
+String(d.getMonth()+1).padStart(2,'0'),
+String(d.getDate()).padStart(2,'0')
+].join('-');
+};
+
+let db = {};
+let storageOK = true;
+
+try{
+const x = JSON.parse(localStorage.getItem(KEY)||'{}');
+if(x && typeof x==='object' && !Array.isArray(x)){
+db=x;
+}else{
+throw Error();
+}
+}catch(e){
+storageOK=false;
+alert('Sačuvani podaci nisu mogli da se pročitaju. Nemoj unositi nove pakete dok ne vratiš rezervnu kopiju.');
+}
+
+let payer='primalac';
+
+$('date').value=localDate();
+$('month').value=localDate().slice(0,7);
+
+try{
+const saved=localStorage.getItem(POSTAGE_KEY);
+if(saved!==null && saved.trim()!=='' &&
+Number.isFinite(Number(saved)) && Number(saved)>=0){
+$('postage').value=saved;
+}
+}catch(e){}
+
+function rememberPostage(){
+const raw=$('postage').value.trim();
+const n=Number(raw);
+
+if(raw!=='' && Number.isFinite(n) && n>=0){
+try{
+localStorage.setItem(POSTAGE_KEY,String(n));
+}catch(e){}
+}
+}
+
+$('postage').addEventListener('input',rememberPostage);
+
+function getPostage(x){
+return typeof x.postage==='number' &&
+Number.isFinite(x.postage) &&
+x.postage>=0
+? x.postage
+: OLD_POSTAGE;
+}
+
+function rows(){
+return Array.isArray(db[$('date').value])
+? db[$('date').value]
+: [];
+}
+
+function save(){
+if(!storageOK){
+alert('Prvo vrati ispravnu rezervnu kopiju.');
+return false;
+}
+
+try{
+localStorage.setItem(KEY,JSON.stringify(db));
+return true;
+}catch(e){
+alert('Čuvanje nije uspelo. Proveri Safari memoriju.');
+return false;
+}
+}
+
+function calc(arr){
+let gross=0;
+let r=0;
+let s=0;
+let recPostage=0;
+let sendPostage=0;
+
+arr.forEach(x=>{
+gross+=Number(x.amount||0);
+const p=getPostage(x);
+
+if(x.payer==='primalac'){
+r++;
+recPostage+=p;
+}else{
+s++;
+sendPostage+=p;
+}
+});
+
+const totalPostage=recPostage+sendPostage;
+
+return {
+gross,
+r,
+s,
+recPostage,
+sendPostage,
+totalPostage,
+net:gross-totalPostage
+};
+}
+
+function render(){
+const arr=rows();
+const v=calc(arr);
+
+$('count').textContent=arr.length;
+$('gross').textContent=money(v.gross);
+
+$('rec').textContent=
+v.r+' pak. / '+money(v.recPostage);
+
+$('send').textContent=
+v.s+' pak. / '+money(v.sendPostage);
+
+$('shippingTotal').textContent=money(v.totalPostage);
+$('net').textContent=money(v.net);
+$('undo').disabled=!arr.length || !storageOK;
+$('add').disabled=!storageOK;
+
+$('entries').replaceChildren();
+
+arr.slice().reverse().forEach(x=>{
+const e=document.createElement('div');
+e.className='entry';
+
+const a=document.createElement('span');
+a.textContent=money(Number(x.amount));
+
+const b=document.createElement('span');
+b.className='small';
+
+b.textContent=
+(x.payer==='primalac'?'Primalac':'Pošiljalac')
++' · '+money(getPostage(x));
+
+e.append(a,b);
+$('entries').append(e);
+});
+
+const month=$('month').value;
+let all=[];
+
+Object.keys(db)
+.filter(d=>month && d.startsWith(month))
+.forEach(d=>{
+if(Array.isArray(db[d])){
+all.push(...db[d]);
+}
+});
+
+const m=calc(all);
+
+$('monthly').replaceChildren();
+
+const items=[
+['Ukupno paketa',all.length],
+['Ukupan otkup',money(m.gross)],
+['Primalac ('+m.r+' pak.)',money(m.recPostage)],
+['Pošiljalac ('+m.s+' pak.)',money(m.sendPostage)],
+['Ukupna poštarina',money(m.totalPostage)]
+];
+
+items.forEach(([label,value])=>{
+const line=document.createElement('div');
+line.className='monthline';
+
+const a=document.createElement('span');
+a.textContent=label;
+
+const b=document.createElement('strong');
+b.textContent=value;
+
+line.append(a,b);
+$('monthly').append(line);
+});
+
+const total=document.createElement('div');
+total.className='monthtotal';
+total.textContent='Isplata: '+money(m.net);
+$('monthly').append(total);
+}
+
+$('recipient').onclick=()=>{
+payer='primalac';
+$('recipient').classList.add('active');
+$('sender').classList.remove('active');
+};
+
+$('sender').onclick=()=>{
+payer='posiljalac';
+$('sender').classList.add('active');
+$('recipient').classList.remove('active');
+};
+
+$('add').onclick=()=>{
+const raw=$('amount').value.replace(',','.');
+const n=Number(raw);
+
+const postageRaw=$('postage').value.replace(',','.');
+const postage=Number(postageRaw);
+
+if(postageRaw.trim()==='' ||
+!Number.isFinite(postage) ||
+postage<0){
+$('msg').textContent='Unesi ispravnu cenu poštarine.';
+$('postage').focus();
+return;
+}
+
+if(raw.trim()==='' ||
+!Number.isFinite(n) ||
+n<0){
+$('msg').textContent='Unesi ispravan iznos otkupa.';
+return;
+}
+
+const date=$('date').value;
+
+if(!date){
+$('msg').textContent='Izaberi datum.';
+return;
+}
+
+const old=rows().slice();
+
+db[date]=[
+...old,
+{
+amount:n,
+payer,
+postage
+}
+];
+
+if(!save()){
+db[date]=old;
+return;
+}
+
+rememberPostage();
+
+$('amount').value='';
+$('msg').textContent='Paket sačuvan ✓';
+
+render();
+$('amount').focus();
+};
+
+$('undo').onclick=()=>{
+const old=rows().slice();
+if(!old.length)return;
+
+db[$('date').value]=old.slice(0,-1);
+
+if(!save()){
+db[$('date').value]=old;
+}
+
+render();
+};
+
+$('date').onchange=render;
+$('month').onchange=render;
+
+$('copy').onclick=async()=>{
+const a=rows();
+const v=calc(a);
+
+const text=
+`OBRAČUN ${$('date').value}
+Paketa: ${a.length}
+Ukupan otkup: ${money(v.gross)}
+Poštarina primalac (${v.r} pak.): ${money(v.recPostage)}
+Poštarina pošiljalac (${v.s} pak.): ${money(v.sendPostage)}
+Ukupna poštarina: ${money(v.totalPostage)}
+Očekivana isplata: ${money(v.net)}`;
+
+try{
+await navigator.clipboard.writeText(text);
+$('msg').textContent='Obračun kopiran ✓';
+}catch(e){
+prompt('Kopiraj tekst:',text);
+}
+};
+
+$('backup').onclick=()=>{
+if(!storageOK){
+alert('Podaci nisu ispravno učitani.');
+return;
+}
+
+const blob=new Blob(
+[JSON.stringify(db,null,2)],
+{type:'application/json'}
+);
+
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+
+a.href=url;
+a.download='otkupi-rezervna-kopija-'+localDate()+'.json';
+
+a.click();
+
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+$('restore').onclick=()=>$('file').click();
+
+$('file').onchange=async e=>{
+const f=e.target.files[0];
+if(!f)return;
+
+try{
+const data=JSON.parse(await f.text());
+
+if(!data ||
+typeof data!=='object' ||
+Array.isArray(data) ||
+!Object.values(data).every(a=>
+Array.isArray(a) &&
+a.every(x=>
+x &&
+typeof x.amount==='number' &&
+Number.isFinite(x.amount) &&
+x.amount>=0 &&
+['primalac','posiljalac'].includes(x.payer) &&
+(
+x.postage===undefined ||
+(
+typeof x.postage==='number' &&
+Number.isFinite(x.postage) &&
+x.postage>=0
+)
+)
+)
+)){
+throw Error();
+}
+
+if(!confirm('Zameniti postojeću evidenciju rezervnom kopijom?')){
+return;
+}
+
+const old=db;
+const oldStatus=storageOK;
+
+db=data;
+storageOK=true;
+
+if(!save()){
+db=old;
+storageOK=oldStatus;
+return;
+}
+
+render();
+alert('Rezervna kopija je vraćena.');
+
+}catch(err){
+alert('Fajl nije ispravna rezervna kopija.');
+}finally{
+e.target.value='';
+}
+};
+
+render();
+
+})();
+</script>
+</body>
+</html>
